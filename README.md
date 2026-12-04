@@ -2,7 +2,7 @@
 
 AIE323 Data Mining final project (Project 5). An end-to-end recommender system on the MovieLens dataset: exploratory analysis, five recommendation approaches, audience clustering, evaluation on held-out ratings, and an interactive web app.
 
-> Live app: _add the Streamlit Community Cloud link here after deploying (see Deployment below)._
+> **Live app:** https://movie-recommendation-audience-mining-n2qssgrscu3suyazszudwp.streamlit.app
 
 ## Dataset
 
@@ -125,7 +125,7 @@ These show how the model responds to its inputs. Model predictions do not establ
 ## Deployment (Streamlit Community Cloud, free)
 
 1. Sign in at https://share.streamlit.io with this GitHub account and click **Create app**.
-2. Repository `ganna-mohamed20/Movie-Recommendation-Audience-Mining`, branch `main`, main file `app.py`.
+2. Repository `ganna-mohamed20/Movie-Recommendation-Audience-Mining`, branch `main`, main file `app.py` (the current deployment uses `src/app_data.py`, which starts `app.py`, so either works).
 3. Under **Advanced settings**, choose **Python 3.13**. The pinned numpy/scikit-learn versions match the ones used to save the models.
 4. Get a free Gemini API key at https://aistudio.google.com/apikey and paste this into **Secrets** (never commit it):
    ```toml
