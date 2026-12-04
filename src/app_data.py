@@ -33,3 +33,10 @@ def load_project(base: str) -> ProjectData:
     clustering["names"] = names
     return ProjectData(movies=movies, ratings=ratings, results=results, tuning=tuning,
                        clustering=clustering, models=models, genres=meta["genres"])
+
+
+if __name__ == "__main__":
+    # The Streamlit Cloud deployment was created with this file as its "main file".
+    # Running it as a script therefore starts the real app in app.py.
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app.py"), run_name="__main__")
