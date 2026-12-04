@@ -317,16 +317,26 @@ def answer_with_gemini(D: ProjectData, question: str, history: list, api_key: st
         tools=[types.Tool(function_declarations=decls)],
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),  # we run the tools ourselves
         temperature=0.2,
+        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),  # faster answers; tools do the work
     )
     contents = [types.Content(role="model" if h["role"] == "assistant" else "user", parts=[types.Part.from_text(text=h["content"])])
                 for h in history]
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=question)]))
     trace = []
     for _ in range(max_rounds):
-        resp = client.models.generate_content(model=model, contents=contents, config=config)
+        try:
+            resp = client.models.generate_content(model=model, contents=contents, config=config)
+        except Exception:
+            if config.thinking_config is None:
+                raise
+            config.thinking_config = None  # model may not support thinking levels: retry with its defaults
+            resp = client.models.generate_content(model=model, contents=contents, config=config)
         calls = resp.function_calls or []
         if not calls:
-            return (resp.text or "(no answer)").strip(), trace
+            parts = resp.candidates[0].content.parts if resp.candidates and resp.candidates[0].content else []
+            text = "".join(p.text for p in parts or [] if getattr(p, "text", None) and not getattr(p, "thought", False))
+            text = re.sub(r"^\s*(setup|answer|final answer|response)\s*:\s*", "", text or resp.text or "", flags=re.I)
+            return (text or "(no answer)").strip(), trace
         contents.append(resp.candidates[0].content)
         parts = []
         for fc in calls:
