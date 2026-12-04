@@ -2,7 +2,7 @@
 
 AIE323 Data Mining final project (Project 5). An end-to-end recommender system on the MovieLens dataset: exploratory analysis, five recommendation approaches, audience clustering, evaluation on held-out ratings, and an interactive web app.
 
-> Status: steps 1 (data & EDA) and 2 (models & evaluation) are complete. The Streamlit app (step 3) is in progress.
+> Live app: _add the Streamlit Community Cloud link here after deploying (see Deployment below)._
 
 ## Dataset
 
@@ -17,7 +17,11 @@ notebooks/
   01_data_eda_preparation.ipynb   dataset description, 13 EDA charts, cleaning, features, temporal split
   02_models_evaluation.ipynb      tuning, model comparison, clustering, cold start, error analysis
   *.html                          rendered copies (open in a browser, no Jupyter needed)
+app.py                            Streamlit app (entry point)
 src/recsys.py                     all models + evaluation code, shared by the notebooks and the app
+src/whatif.py                     what-if engine: re-runs the real model with changed inputs/settings
+src/assistant.py                  data assistant: tools over the project data + Gemini function calling
+src/app_data.py                   loads data and trained models for the app
 data/raw/                         original MovieLens files
 data/processed/                   train/test split, movie & user features, sparse user-item matrix
 models/                           trained models (recommenders.pkl, clustering.pkl) and result tables
@@ -52,7 +56,7 @@ Four audience segments: Blockbuster action & sci-fi (210 users), Comedy & romanc
 
 ## Setup
 
-Requires Python 3.11 or newer.
+Requires Python 3.11 or newer (the deployed app uses 3.13).
 
 ```bash
 git clone <this repo>
@@ -72,3 +76,61 @@ jupyter nbconvert --to notebook --execute --inplace 02_models_evaluation.ipynb
 ```
 
 Notebook 2 takes about 2 minutes on a laptop.
+
+## The app
+
+```bash
+streamlit run app.py
+```
+
+| Page | What it does |
+|---|---|
+| 🎬 Recommend | Rate movies (search ~3,500 titles or start from an example profile), choose a model, filter by genre/year. Returns recommendations with a predicted rating and a reason ("Because you liked X" for item-based CF), a genre-mix chart, your audience segment, and a similar-movies finder. |
+| 🔀 What-if | Bonus task 2. Change one of your ratings, add a movie, switch model, change the number of neighbours, add variety (MMR re-ranking), boost genres or hide blockbusters. The real model re-runs and the original and modified lists are compared side by side (rank changes, overlap, genre mix, diversity). |
+| 👥 Audience explorer | The four K-Means user segments: genre-lift heatmap, PCA map (with you on it once you've rated movies), top movies and genre preferences per segment. |
+| 📊 Model results | Test-set metrics for all models and the tuning curve. |
+| 🤖 Assistant | Bonus task 1. Natural-language questions about the dataset, genres, movies, segments, model results and recommendations. |
+
+Inputs are validated (empty or all-low ratings, filters that leave no movies, overlong questions) and the app uses exactly the preprocessing and models from the notebooks (`src/recsys.py`, `models/*.pkl`).
+
+### Bonus 1: Smart Data Mining Assistant
+
+The assistant can only answer through eight **tools** that read the project's real data and models: `dataset_overview`, `genre_stats`, `top_movies`, `movie_details`, `model_performance`, `audience_segments`, `recommend` (runs the trained recommender) and `visitor_profile`.
+
+* **With a Gemini API key** (Google AI Studio), Gemini chooses the tools with function calling and writes the answer from their output. The system prompt forbids numbers that did not come from a tool.
+* **Without a key** (or if Gemini fails), an offline router maps the question to the same tools by keywords.
+
+Under every answer, an **Evidence** panel shows the exact tool calls and their output, so each number can be checked.
+
+Verified questions (offline mode output, checked against the notebooks):
+
+| Question | Assistant answer (key numbers) | Verified against |
+|---|---|---|
+| How sparse is the rating matrix? | 100,836 ratings, 610 users, 9,742 movies, 98.3% empty, mean rating 3.5 | Notebook 1, section 1 summary table |
+| Which model is best for recommendations? | Item-based CF best ranking (NDCG@10 0.111, precision 8.6%); matrix factorisation best RMSE (0.891) | Notebook 2, test results table (`models/test_results.csv`) |
+| Which genre has the highest average rating? | Film-Noir 3.92, War 3.81, Documentary 3.80; lowest Horror 3.26 | Notebook 1, Chart 5 table |
+| Recommend something for someone who liked Toy Story and Finding Nemo | The Incredibles, Monsters, Inc., Shrek, Toy Story 2, Aladdin... | Same output as the Recommend page with those two ratings (item-based CF) |
+
+### Bonus 2: What-if analysis
+
+Built-in scenarios (results for the "Family animation fan" example profile):
+
+1. **I actually disliked one of my movies** (Toy Story set to 0.5): only 2 of the 10 original picks survive (Shrek and Harry Potter and the Prisoner of Azkaban). Toy Story 2 and 3, which leaned on Toy Story, drop out.
+2. **Show me more variety** (MMR 0.6): genre diversity rises from 0.52 to 0.84 (11 to 16 distinct genres), and Shrek stays the top pick.
+3. **Hide the blockbusters** (top 100 most-rated removed): 7 of 10 picks change and the median number of ratings per recommended movie halves (149 to 80), which shows how much the model relies on popular titles.
+4. **Fewer neighbours** (k = 20 instead of 200): half the list changes.
+
+These show how the model responds to its inputs. Model predictions do not establish causation.
+
+## Deployment (Streamlit Community Cloud, free)
+
+1. Sign in at https://share.streamlit.io with this GitHub account and click **Create app**.
+2. Repository `ganna-mohamed20/Movie-Recommendation-Audience-Mining`, branch `main`, main file `app.py`.
+3. Under **Advanced settings**, choose **Python 3.13**. The pinned numpy/scikit-learn versions match the ones used to save the models.
+4. Get a free Gemini API key at https://aistudio.google.com/apikey and paste this into **Secrets** (never commit it):
+   ```toml
+   GEMINI_API_KEY = "your-key"
+   ```
+5. Click **Deploy**. First start takes a few minutes. Add the app URL at the top of this README.
+
+For local runs with the assistant, copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and add your key (the file is git-ignored), or set the `GEMINI_API_KEY` environment variable.

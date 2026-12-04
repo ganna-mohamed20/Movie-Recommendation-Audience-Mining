@@ -309,6 +309,15 @@ class ItemKNN(_Base):
     def set_k(self, k):
         """Keep the k most similar neighbours per item (rows). Cheap to change after fitting."""
         self.k = k
+        if not hasattr(self, "full_sim"):  # compacted model (deployed app): re-select from the stored top neighbours
+            Sx = self.Sx.tocsr(); rows, cols, vals = [], [], []
+            for i in range(Sx.shape[0]):
+                s, e = Sx.indptr[i], Sx.indptr[i + 1]
+                v, c = Sx.data[s:e], Sx.indices[s:e]
+                top = np.argsort(-v)[:k]; top = top[v[top] > 0]
+                rows.append(np.full(len(top), i)); cols.append(c[top]); vals.append(v[top])
+            self.S = sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=Sx.shape)
+            return self
         S = self.full_sim
         kk = min(k, S.shape[1] - 1)
         top = np.argpartition(-S, kk, axis=1)[:, :kk]
