@@ -190,7 +190,8 @@ class ProjectData:
                         "avg_ratings_per_user": float(s.at[k, "avg ratings per user"]), "avg_rating": float(s.at[k, "avg rating"]),
                         "watches_more_than_average": {g: round(float(v), 2) for g, v in l.head(4).items()},
                         "watches_less_than_average": {g: round(float(v), 2) for g, v in l.tail(3).items()},
-                        "top_movies": [self.movies.at[m, "label"] for m in c["top_by_cluster"][k][:5]]})
+                        "top_movies": [self.movies.at[m, "label"] for m in c["top_by_cluster"][k][:5]],
+                        "signature_movies": [self.movies.at[m, "label"] for m, _ in c.get("signature", {}).get(k, [])[:5]]})
         return {"method": "K-Means (k=4) on standardised genre-share profiles; silhouette 0.117, so segments overlap",
                 "lift_meaning": "1.5 = the segment watches this genre 1.5x more than the average user", "segments": out}
 

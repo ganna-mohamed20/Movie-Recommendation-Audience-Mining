@@ -13,6 +13,21 @@ SEGMENT_NAMES = {  # named from each cluster's most over-represented genres (not
 }
 
 
+def signature_movies(ratings, user_cluster, n=10, min_mean=3.8):
+    """Per segment: movies the segment rates well (mean >= min_mean) and watches far more often than all users.
+    Returns {segment: [(movieId, lift), ...]} where lift = share of segment users who rated it / share of all users."""
+    R = ratings.assign(seg=ratings.userId.map(user_cluster))
+    overall = R.groupby("movieId").size() / R.userId.nunique()
+    out = {}
+    for k, S in R.groupby("seg"):
+        nu = S.userId.nunique()
+        g = S.groupby("movieId").rating.agg(["size", "mean"])
+        g = g[(g["size"] >= max(8, 0.12 * nu)) & (g["mean"] >= min_mean)]
+        lift = (g["size"] / nu) / overall.loc[g.index]
+        out[int(k)] = [(int(m), float(v)) for m, v in lift.sort_values(ascending=False).head(n).items()]
+    return out
+
+
 def load_project(base: str) -> ProjectData:
     P, M = os.path.join(base, "data", "processed"), os.path.join(base, "models")
     meta = json.load(open(os.path.join(P, "meta.json")))
@@ -31,6 +46,7 @@ def load_project(base: str) -> ProjectData:
         top = clustering["lift"].loc[k].sort_values(ascending=False).index[0]
         names[int(k)] = SEGMENT_NAMES.get(top, f"Segment {k}")
     clustering["names"] = names
+    clustering["signature"] = signature_movies(ratings, clustering["user_cluster"])
     return ProjectData(movies=movies, ratings=ratings, results=results, tuning=tuning,
                        clustering=clustering, models=models, genres=meta["genres"])
 

@@ -326,8 +326,8 @@ def page_recommend():
                 s = D.clustering["summary"].loc[seg["segment_id"]]
                 st.metric("Your audience segment", seg["name"], help="Assigned with the trained K-Means model from the genres of the movies you rated.")
                 st.write(f"{int(s['users'])} of 610 MovieLens users are in this segment. See **Audience explorer** for what defines it.")
-                top = [MOVIES.at[m, "label"] for m in D.clustering["top_by_cluster"][seg["segment_id"]][:5] if m not in r]
-                st.write("Favourites in your segment: " + ", ".join(top))
+                top = [MOVIES.at[m, "label"] for m, _ in D.clustering["signature"][seg["segment_id"]] if m not in r][:5]
+                st.write("Signature movies of your segment: " + ", ".join(top))
 
     with st.expander("🔎 Find movies similar to one movie (item-based CF)"):
         pick = st.selectbox("Movie", list(SEARCH.label[:2000]), key="sim_pick")
@@ -396,13 +396,13 @@ def page_whatif():
         m4.metric("Genre diversity", sm["diversity"], round(sm["diversity"] - sb["diversity"], 3))
         a, b = st.columns(2)
         old_rank = dict(zip(base.movieId, base["rank"]))
-        a.markdown("**Original** (your ratings, item-based CF, default settings)")
+        a.markdown("**Before** (your ratings, item-based CF, default settings)")
         a.dataframe(base[["rank", "label"]].rename(columns={"label": "movie"}), hide_index=True, width="stretch")
-        b.markdown("**Modified**")
+        b.markdown("**After** your changes (▲▼ = moved up or down, new = not in the first list)")
         mv = mod[["rank", "label", "movieId"]].copy()
         mv["change"] = [("new" if m not in old_rank else ("=" if old_rank[m] == rk else (f"▲{old_rank[m]-rk}" if old_rank[m] > rk else f"▼{rk-old_rank[m]}")))
                         for m, rk in zip(mv.movieId, mv["rank"])]
-        b.dataframe(mv[["rank", "label", "change"]].rename(columns={"label": "movie"}), hide_index=True, width="stretch")
+        b.dataframe(mv[["rank", "change", "label"]].rename(columns={"label": "movie"}), hide_index=True, width="stretch")
 
         gm = pd.DataFrame({"Original": genre_mix(base.movieId), "Modified": genre_mix(mod.movieId)}).fillna(0)
         gm = gm[gm.sum(axis=1) > 0].sort_values("Original", ascending=False)
@@ -429,7 +429,8 @@ def page_audiences():
              "The segments are real but overlap (silhouette 0.117), so treat them as tendencies rather than strict groups.")
     cols = st.columns(len(s))
     for col, (k, row) in zip(cols, s.iterrows()):
-        col.metric(names[int(k)], f"{int(row['users'])} users", f"avg rating {row['avg rating']:.2f}", delta_color="off")
+        col.metric(names[int(k)], f"{int(row['users'])} users")
+        col.caption(f"{row['users'] / s['users'].sum():.0%} of all users · average rating {row['avg rating']:.2f}")
     lift = np.log2(c["lift"].rename(index=names))
     fig = px.imshow(lift, color_continuous_scale="RdBu_r", zmin=-2, zmax=2, aspect="auto",
                     labels={"color": "log2 lift"}, title="What each segment watches more (red) or less (blue) than the average user")
@@ -443,16 +444,23 @@ def page_audiences():
         x = pd.DataFrame([share.values], columns=[f"share_{g}" for g in D.genres])[c["feature_cols"]]
         p = c["pca"].transform(c["scaler"].transform(x))[0]
         fig.add_trace(go.Scatter(x=[p[0]], y=[p[1]], mode="markers+text", text=["You"], textposition="top center",
-                                 marker=dict(size=18, symbol="star", color="black"), name="You"))
+                                 marker=dict(size=20, symbol="star", color="#FFC24B", line=dict(color="#0E0E12", width=1)), name="You"))
     st.plotly_chart(fig, width="stretch")
+    if seg:
+        st.caption(f"The star is you, placed with the same trained model: you are in **{seg['name']}**. Real users rated about 100 movies "
+                   "of many genres each. With only a few movies, mostly of the same genres, your profile is more extreme, so the star can sit "
+                   "far outside the crowd. Rate more varied movies and it moves in.")
     pick = st.selectbox("Look at one segment", list(names.values()))
     k = [kk for kk, v in names.items() if v == pick][0]
     a, b = st.columns(2)
     l = c["lift"].loc[k].sort_values(ascending=False)
     a.markdown(f"**{pick}** watches more: " + ", ".join(f"{g} ({v:.1f}x)" for g, v in l.head(4).items())
                + "  \nand less: " + ", ".join(f"{g} ({v:.1f}x)" for g, v in l.tail(3).items()))
-    a.markdown("**Top-rated movies in this segment** (Bayesian average, at least 10 ratings)")
-    a.write("\n".join(f"{i+1}. {MOVIES.at[m, 'label']}" for i, m in enumerate(c["top_by_cluster"][k])))
+    a.markdown("**Signature movies of this segment**: rated 3.8 or more on average by this segment, "
+               "and watched far more often here than by the average user")
+    a.write("\n".join(f"{i+1}. {MOVIES.at[m, 'label']} ({v:.1f}x more often)" for i, (m, v) in enumerate(c["signature"][k])))
+    with a.expander("Highest-rated movies in this segment (mostly the same classics in every segment)"):
+        st.write("\n".join(f"{i+1}. {MOVIES.at[m, 'label']}" for i, m in enumerate(c["top_by_cluster"][k])))
     like = c["like"].loc[k].sort_values()
     b.plotly_chart(px.bar(like, orientation="h", labels={"value": "rating vs the user's own average", "index": ""},
                           title="How this segment rates each genre (relative to their own average)").update_layout(showlegend=False), width="stretch")
@@ -462,17 +470,34 @@ def page_results():
     st.title("How well do the models work?")
     st.write("Evaluated on each user's **latest 20% of ratings**, held out from training. A held-out movie rated 4 or more counts as relevant.")
     res = D.results.drop(columns=[c for c in D.results.columns if "seconds" in c])
-    st.dataframe(res.style.format("{:.3f}").highlight_max(subset=["Precision@10", "Recall@10", "NDCG@10", "HitRate@10", "Coverage"], color="#c6efce")
-                 .highlight_min(subset=["RMSE", "MAE"], color="#c6efce"), width="stretch")
+    best = "background-color: #1E6B52; color: #ffffff; font-weight: 600"
+    st.dataframe(res.style.format("{:.3f}").highlight_max(subset=["Precision@10", "Recall@10", "NDCG@10", "HitRate@10", "Coverage"], props=best)
+                 .highlight_min(subset=["RMSE", "MAE"], props=best), width="stretch")
+    st.caption("Green = best value in the column. RMSE and MAE: lower is better. Precision, Recall, NDCG, HitRate and Coverage: higher is better.")
+    with st.expander("What do these columns mean?"):
+        st.markdown("""
+- **RMSE / MAE**: how far the predicted stars are from the real stars, on average (0.9 means about 0.9 of a star off).
+- **Precision@10**: of the 10 movies recommended, the share the user really rated 4 or more later.
+- **Recall@10**: of all the movies the user later rated 4 or more, the share that made the top 10.
+- **NDCG@10**: like precision, but a hit at rank 1 counts more than a hit at rank 10. Our main score.
+- **HitRate@10**: share of users who got at least one good movie in their top 10.
+- **Coverage**: share of the whole catalogue that gets recommended to anyone. Higher = less stuck on the same few movies.
+- **Diversity**: how different the genres inside one list are (0 = all the same genre, 1 = all different).
+- **Novelty**: how little-known the recommended movies are. Higher = less mainstream.
+""")
     a, b = st.columns(2)
     a.plotly_chart(px.bar(res.reset_index(), x="index", y="NDCG@10", title="Ranking quality: NDCG@10 (higher is better)", labels={"index": ""}),
                    width="stretch")
-    b.plotly_chart(px.bar(res.reset_index(), x="index", y="RMSE", title="Rating error: RMSE (lower is better)", labels={"index": ""},
+    b.plotly_chart(px.bar(res.reset_index(), x="index", y="RMSE", title="Rating error: RMSE (lower is better, axis starts at 0.8)", labels={"index": ""},
                           range_y=[0.8, 1.05]), width="stretch")
     t = D.tuning
     ib = t[t.model == "Item-based CF"]
-    st.plotly_chart(px.line(ib, x="k", y="NDCG@10", color=ib.shrink.astype(str), markers=True, log_x=True,
-                            labels={"color": "shrinkage"}, title="Tuning item-based CF on the validation split"), width="stretch")
+    ks = sorted(ib.k.unique())
+    st.plotly_chart(px.line(ib, x="k", y="NDCG@10", color=ib.shrink.astype(int).astype(str), markers=True, log_x=True,
+                            labels={"color": "shrinkage", "k": "neighbours per movie (k)"},
+                            title="Tuning item-based CF on the validation split")
+                    .update_xaxes(tickvals=ks, ticktext=[str(int(v)) for v in ks]), width="stretch")
+    st.caption("Each line is one shrinkage setting. Shrinkage (10 or 50) lifts NDCG far more than changing the number of neighbours. Chosen: k = 200, shrinkage = 50.")
     st.markdown("""
 **Main findings**
 - The collaborative filtering models recommend about 60% better than the popularity baseline. Item-based and user-based CF are statistically tied.
