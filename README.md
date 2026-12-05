@@ -12,8 +12,6 @@ AIE323 Data Mining final project (Project 5). An end-to-end recommender system o
 | ![Audience explorer](docs/screenshots/audiences.png) | ![Model results](docs/screenshots/results.png) |
 | ![Cinema Assistant](docs/screenshots/assistant.png) | |
 
-_Screenshots were taken from a local run without a TMDB key, so posters show as coloured title tiles. The live app shows real posters._
-
 ## Dataset
 
 [MovieLens ml-latest-small](https://grouplens.org/datasets/movielens/latest/) by GroupLens Research: 100,836 ratings (0.5 to 5 stars) by 610 users on 9,742 movies, collected 1996 to 2018. Included in `data/raw/` under the GroupLens license (see `data/raw/ml-latest-small/README.txt`).
