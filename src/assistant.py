@@ -136,7 +136,8 @@ class ProjectData:
             return row
         return {"genres_sorted_by_mean_rating": df.to_dict("records"), "overall_mean_rating": round(float(self.ratings.rating.mean()), 2)}
 
-    def top_movies(self, genre: str | None = None, decade: int | None = None, min_ratings: int = 20, n: int = 10):
+    def top_movies(self, genre: str | None = None, decade: int | None = None, min_ratings: int = 20, n: int = 10,
+                   year: int | None = None):
         m = self.movies[self.movies.n >= int(min_ratings)]
         if genre:
             g = self.genre_in_text(genre) or genre
@@ -146,8 +147,12 @@ class ProjectData:
         if decade:
             d = int(decade); d = d + 1900 if d < 100 else d
             m = m[(m.year >= d) & (m.year < d + 10)]
+        if year:
+            m = m[m.year == int(year)]
+            if len(m) < int(n) and int(min_ratings) > 5:  # a single year has few well-rated films: relax the threshold
+                return self.top_movies(genre=genre, decade=decade, min_ratings=5, n=n, year=year)
         m = m.sort_values("bayes", ascending=False).head(int(n))
-        return {"filters": {"genre": genre, "decade": decade, "min_ratings": int(min_ratings)},
+        return {"filters": {"genre": genre, "decade": decade, "year": year, "min_ratings": int(min_ratings)},
                 "ranking": "Bayesian average (mean shrunk towards the global mean with weight 25 ratings)",
                 "movies": [self.mrow(i) for i in m.index]}
 
@@ -245,8 +250,9 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}},
     {"name": "genre_stats", "description": "Per-genre statistics (number of movies, number of ratings, mean rating, share). Give a genre for details on one genre including its top movies; omit it for all 19 genres.",
      "input_schema": {"type": "object", "properties": {"genre": {"type": "string", "description": "e.g. Comedy, Sci-Fi, Film-Noir"}}, "additionalProperties": False}},
-    {"name": "top_movies", "description": "Best-rated movies by Bayesian average, optionally filtered by genre and/or release decade.",
-     "input_schema": {"type": "object", "properties": {"genre": {"type": "string"}, "decade": {"type": "integer", "description": "e.g. 1990"},
+    {"name": "top_movies", "description": "Best-rated movies by Bayesian average, optionally filtered by genre and by release decade or a single release year.",
+     "input_schema": {"type": "object", "properties": {"genre": {"type": "string", "description": "e.g. Romance, Comedy, Sci-Fi"},
+                      "decade": {"type": "integer", "description": "e.g. 1990"}, "year": {"type": "integer", "description": "exact release year, e.g. 2005"},
                       "min_ratings": {"type": "integer", "description": "minimum number of ratings, default 20"}, "n": {"type": "integer", "description": "default 10"}},
                       "additionalProperties": False}},
     {"name": "movie_details", "description": "Facts about one movie: genres, number of ratings, mean rating, rating distribution, popularity rank, most similar movies (item-based CF), and how each audience segment rated it.",
@@ -270,6 +276,7 @@ Answer questions about the dataset, the mined patterns (audience segments), the 
 Rules:
 - Every fact or number in your answer must come from a tool result in this conversation. Call the tools you need; never answer from general knowledge about movies, and never invent or estimate numbers.
 - If the tools cannot answer the question, say so plainly and suggest a question they can answer.
+- Always put the actual results (for example the list of movies) in your final answer. Never reply with only an introduction such as "Here are ...:".
 - Keep answers short (2 to 6 sentences or a short list). Mention the key numbers. Ratings are on a 0.5 to 5 scale.
 - When you recommend movies, use the recommend tool and say which model produced the list.
 - Associations in the data are not causes: do not claim that a genre or feature causes higher ratings."""
@@ -303,6 +310,25 @@ def _clean_schema(sch):
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
 
 
+def _is_stub(text: str) -> bool:
+    """True when the answer is empty or only an introduction ("Here are the top movies:")."""
+    t = (text or "").strip()
+    return not t or (t.endswith(":") and "\n" not in t)
+
+
+def _render_tool_output(out) -> str:
+    """Fallback: show a tool's list output as markdown when the model did not write it out."""
+    if not isinstance(out, dict):
+        return ""
+    rows = out.get("movies") or out.get("recommendations") or []
+    lines = []
+    for i, r in enumerate(rows[:10]):
+        extra = f"mean {r['mean_rating']} from {r['ratings']} ratings" if "mean_rating" in r else ", ".join(
+            f"{k.replace('_', ' ')} {v}" for k, v in r.items() if k.startswith("predicted"))
+        lines.append(f"{i+1}. {r.get('title', '?')}" + (f" ({extra})" if extra else ""))
+    return "\n".join(lines) if lines else (out.get("error") or "")
+
+
 def answer_with_gemini(D: ProjectData, question: str, history: list, api_key: str, model: str = DEFAULT_GEMINI_MODEL, max_rounds: int = 6):
     """Manual function-calling loop with the Gemini API (google-genai SDK).
     history: list of {"role": "user"|"assistant", "content": str} from earlier turns.
@@ -324,6 +350,7 @@ def answer_with_gemini(D: ProjectData, question: str, history: list, api_key: st
                 for h in history]
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=question)]))
     trace = []
+    nudged = False
     for _ in range(max_rounds):
         try:
             resp = client.models.generate_content(model=model, contents=contents, config=config)
@@ -336,7 +363,16 @@ def answer_with_gemini(D: ProjectData, question: str, history: list, api_key: st
         if not calls:
             parts = resp.candidates[0].content.parts if resp.candidates and resp.candidates[0].content else []
             text = "".join(p.text for p in parts or [] if getattr(p, "text", None) and not getattr(p, "thought", False))
-            text = re.sub(r"^\s*(setup|answer|final answer|response)\s*:\s*", "", text or resp.text or "", flags=re.I)
+            text = re.sub(r"^\s*(setup|answer|final answer|response)\s*:\s*", "", text or resp.text or "", flags=re.I).strip()
+            if _is_stub(text) and not nudged:  # the model announced a list but stopped: ask it once to finish
+                nudged = True
+                if resp.candidates and resp.candidates[0].content:
+                    contents.append(resp.candidates[0].content)
+                contents.append(types.Content(role="user", parts=[types.Part.from_text(
+                    text="Your answer stopped after the introduction. Call the tools you need now and give the full answer with the actual results.")]))
+                continue
+            if _is_stub(text) and trace:
+                text = (text + "\n\n" + _render_tool_output(trace[-1]["output"])).strip()
             return (text or "(no answer)").strip(), trace
         contents.append(resp.candidates[0].content)
         parts = []
@@ -373,6 +409,8 @@ def answer_offline(D: ProjectData, question: str):
     dec = re.search(r"\b(19|20)?(\d)0'?s\b", q)
     decade = (int((dec.group(1) or "19") + dec.group(2) + "0")) if dec else None
     seg = re.search(r"(?:segment|cluster|group)\s*(\d)", q)
+    yr = re.search(r"\b(19[2-9]\d|20[0-2]\d)\b(?!'?s)", q)
+    year = int(yr.group(1)) if yr and not dec else None
 
     if any(w in q for w in ("recommend", "suggest", "should i watch", "what to watch")) and titles:
         o = call("recommend", liked_titles=[D.movies.at[t, "clean_title"] for t in titles])
@@ -398,13 +436,16 @@ def answer_offline(D: ProjectData, question: str):
         segtxt = "; ".join(f"{s['segment']}: {s['mean_rating']} from {s['ratings']} ratings" for s in segs[:4])
         return (f"**{o['title']}** ({o['genres']}) has {o['ratings']} ratings with a mean of {o['mean_rating']} "
                 f"(popularity rank {o['popularity_rank']}). Most similar movies by item-based CF: {sim}. By audience segment: {segtxt}."), trace
-    if genre and any(w in q for w in ("top", "best", "recommend", "highest rated", "good")) or decade:
-        o = call("top_movies", genre=genre, decade=decade)
+    if genre and any(w in q for w in ("top", "best", "recommend", "highest rated", "good", "need", "want", "movie")) or decade or year:
+        o = call("top_movies", genre=genre, decade=decade, **({"year": year} if year else {}))
         if "error" in o:
             return o["error"], trace
         lst = "\n".join(f"{i+1}. {m['title']} (mean {m['mean_rating']} from {m['ratings']} ratings)" for i, m in enumerate(o["movies"]))
         what = " ".join(x for x in [genre, f"{decade}s" if decade else None] if x) or "all"
-        return f"Top {what} movies with at least 20 ratings, by Bayesian average:\n\n{lst}", trace
+        what = f"{what} movies" + (f" from {year}" if year else "")
+        if not o["movies"]:
+            return f"I couldn't find any {what} with enough ratings in the dataset.", trace
+        return f"Top {what} with at least {o['filters']['min_ratings']} ratings, by Bayesian average:\n\n{lst}", trace
     if genre or "genre" in q:
         o = call("genre_stats", genre=genre) if genre else call("genre_stats")
         if genre:
