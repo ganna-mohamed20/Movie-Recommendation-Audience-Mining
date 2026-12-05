@@ -109,12 +109,16 @@ def _secret(name):
         return os.environ.get(name)
 
 
+@st.cache_resource
+def _poster_cache():
+    return {}  # tmdbId -> poster path, shared by all visitors
+
+
 def posters_for(mids):
-    """{movieId: TMDB poster path or None}; empty when no TMDB key is set."""
-    cache = st.session_state.setdefault("poster_cache", {})
+    """({movieId: TMDB poster path or None}, last TMDB error or None). Empty when no key is set."""
     tm = {m: MOVIES.at[m, "tmdbId"] for m in mids}
-    got = poster_paths([t for t in tm.values() if pd.notna(t)], _secret("TMDB_API_KEY"), cache)
-    return {m: got.get(int(t)) if pd.notna(t) else None for m, t in tm.items()}
+    got, err = poster_paths([t for t in tm.values() if pd.notna(t)], _secret("TMDB_API_KEY"), _poster_cache())
+    return {m: got.get(int(t)) if pd.notna(t) else None for m, t in tm.items()}, err
 
 
 def split_title(label):
@@ -225,7 +229,7 @@ def page_recommend():
                      "Avg rating (n)": f"{row['mean']:.2f} ({int(row.n)})" if pd.notna(row["mean"]) else "no ratings yet",
                      "Why": reason, "IMDb": imdb_link(mid)})
     mids = list(recs.movieId)
-    paths = posters_for(mids)
+    paths, poster_err = posters_for(mids)
     top, mid0 = rows[0], mids[0]
     t0, y0 = split_title(top["Movie"])
     chips = "".join(f'<span class="cm-chip">{html.escape(g)}</span>' for g in top["Genres"].split(", "))
@@ -252,6 +256,9 @@ def page_recommend():
                     unsafe_allow_html=True)
     if not _secret("TMDB_API_KEY"):
         st.caption("Posters appear once a TMDB API key is added to the app's secrets as TMDB_API_KEY. Until then each movie shows a coloured tile.")
+    elif poster_err:
+        st.warning(f"Couldn't load posters from TMDB ({poster_err}). Check TMDB_API_KEY in the app's secrets "
+                   "(the short API key or the long read access token from themoviedb.org > Settings > API), then reload the page.")
     with st.expander(f"Show the top {len(rows)} as a table"):
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
                      column_config={"IMDb": st.column_config.LinkColumn(display_text="open"),
