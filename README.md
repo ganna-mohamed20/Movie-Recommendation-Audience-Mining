@@ -1,6 +1,6 @@
 # CineMatch: Movie Recommendation & Audience Mining
 
-AIE323 Data Mining final project (Project 5). An end-to-end recommender system on the MovieLens dataset: exploratory analysis, five recommendation approaches, audience clustering, evaluation on held-out ratings, and **CineMatch**, an interactive web app built on the trained models.
+AIE323 Data Mining project . An end-to-end recommender system on the MovieLens dataset: exploratory analysis, five recommendation approaches, audience clustering, evaluation on held-out ratings, and **CineMatch**, an interactive web app built on the trained models.
 
 > **Live app:** https://movie-recommendation-audience-mining-n2qssgrscu3suyazszudwp.streamlit.app
 
