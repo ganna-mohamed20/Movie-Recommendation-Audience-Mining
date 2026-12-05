@@ -555,6 +555,12 @@ Full analysis: `notebooks/02_models_evaluation.ipynb` in the GitHub repository.
 
 
 
+@st.cache_resource
+def _answer_cache():
+    """Answers to first questions, shared across visitors, so repeated example questions are instant."""
+    return {}
+
+
 def page_assistant():
     st.title("Cinema Assistant")
     key = _secret("GEMINI_API_KEY")
@@ -585,16 +591,23 @@ def page_assistant():
         st.error("Please keep questions under 500 characters."); return
     st.session_state.chat.append({"role": "user", "content": q})
     history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.chat[:-1]][-6:]
-    with st.spinner("Looking it up in the project data..."):
+    cache = _answer_cache()
+    ck = (q.strip().lower(), model) if not history and not any(w in q.lower() for w in ("me", "my ", "i am", "profile")) else None
+    with st.status("Looking it up in the movie data...", expanded=False) as status:
         note = ""
-        if key:
+        if ck and ck in cache:
+            ans, trace = cache[ck]
+        elif key:
             try:
-                ans, trace = answer_with_gemini(D, q, history, api_key=key, model=model)
+                ans, trace = answer_with_gemini(D, q, history, api_key=key, model=model, on_status=lambda t: status.update(label=t))
+                if ck:
+                    cache[ck] = (ans, trace)
             except Exception as e:  # network/quota/key problems: fall back to the offline router
                 ans, trace = answer_offline(D, q)
                 note = f"\n\n_(Gemini was unavailable: {type(e).__name__}. This answer came from offline mode.)_"
         else:
             ans, trace = answer_offline(D, q)
+        status.update(label="Done", state="complete")
     st.session_state.chat.append({"role": "assistant", "content": ans + note, "trace": trace})
     st.rerun()
 

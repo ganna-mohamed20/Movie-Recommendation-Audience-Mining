@@ -329,7 +329,8 @@ def _render_tool_output(out) -> str:
     return "\n".join(lines) if lines else (out.get("error") or "")
 
 
-def answer_with_gemini(D: ProjectData, question: str, history: list, api_key: str, model: str = DEFAULT_GEMINI_MODEL, max_rounds: int = 6):
+def answer_with_gemini(D: ProjectData, question: str, history: list, api_key: str, model: str = DEFAULT_GEMINI_MODEL, max_rounds: int = 6,
+                       prefetch: bool = True, on_status=None):
     """Manual function-calling loop with the Gemini API (google-genai SDK).
     history: list of {"role": "user"|"assistant", "content": str} from earlier turns.
     Returns (answer_text, trace) where trace lists every tool call and its output."""
@@ -344,12 +345,22 @@ def answer_with_gemini(D: ProjectData, question: str, history: list, api_key: st
         tools=[types.Tool(function_declarations=decls)],
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),  # we run the tools ourselves
         temperature=0.2,
-        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),  # faster answers; tools do the work
+        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL),  # fastest answers; the tools do the work
     )
     contents = [types.Content(role="model" if h["role"] == "assistant" else "user", parts=[types.Part.from_text(text=h["content"])])
                 for h in history]
-    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=question)]))
     trace = []
+    prompt = question
+    if prefetch:  # look the data up first with the keyword router, so Gemini can usually answer in one round trip
+        _, pre = answer_offline(D, question)
+        if pre:
+            trace.extend(pre)
+            if on_status:
+                on_status("Found the data, writing the answer...")
+            prompt = (question + "\n\n[Data already looked up for this question. Use it if it answers the question; "
+                      "call tools only if you need something else.]\n"
+                      + "\n".join(f"{t['tool']}({_json(t['input'])}) -> {_json(t['output'])}" for t in pre))
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt)]))
     nudged = False
     for _ in range(max_rounds):
         try:
@@ -376,6 +387,8 @@ def answer_with_gemini(D: ProjectData, question: str, history: list, api_key: st
             return (text or "(no answer)").strip(), trace
         contents.append(resp.candidates[0].content)
         parts = []
+        if on_status:
+            on_status("Looking it up: " + ", ".join(fc.name.replace("_", " ") for fc in calls) + "...")
         for fc in calls:
             args = dict(fc.args or {})
             out = run_tool(D, fc.name, args)
