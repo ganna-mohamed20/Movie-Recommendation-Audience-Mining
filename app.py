@@ -72,6 +72,8 @@ h1 { font-family: 'Bebas Neue', sans-serif !important; font-weight: 400 !importa
 [data-testid="stPopover"] button { border-radius: 999px; }
 [data-testid="stExpander"] details { background: #1A1A21; border: 1px solid #2A2A33 !important; border-radius: 12px !important; }
 [data-testid="stExpander"] summary:hover { color: #E50914; }
+.cm-feature { background: #1A1A21; border: 1px solid #2A2A33; border-radius: 12px; padding: 16px; height: 100%; }
+.cm-feature-t { font-weight: 600; margin-bottom: 6px; color: #F2F2F2; }
 .cm-h2 { font-size: 1.15rem; font-weight: 600; margin: .4rem 0 .8rem; }
 </style>
 """, unsafe_allow_html=True)
@@ -529,28 +531,39 @@ def page_assistant():
 
 
 def page_about():
-    st.title("About this project")
+    st.title("About CineMatch")
+    st.markdown(f"""<div class="cm-why" style="font-size:1.05rem;max-width:760px">
+CineMatch helps you decide what to watch next. Tell it a few movies you've seen and how much you liked them,
+and it finds films that people with the same taste loved, then tells you why each one was picked.
+</div>""", unsafe_allow_html=True)
+    st.markdown('<div class="cm-h2" style="margin-top:1.5rem">What you can do</div>', unsafe_allow_html=True)
+    feats = [
+        ("Get picks", "Rate a few movies or start from a quick-start taste, and get a ranked list with posters and a reason for each pick."),
+        ("Play what-if", "Change your ratings or settings, like more variety or a favourite genre, and compare the new list with the old one side by side."),
+        ("Explore audiences", "See the four taste groups movie fans fall into, what each group loves, and which group you belong to."),
+        ("Ask the assistant", "Ask questions in plain words, like the best sci-fi movies or what fans of a film also enjoy, and get answers from real ratings."),
+        ("Check the numbers", "See how accurate each recommendation method is when tested on ratings it has never seen."),
+    ]
+    cols = st.columns(len(feats))
+    for col, (t, d) in zip(cols, feats):
+        col.markdown(f'<div class="cm-feature"><div class="cm-feature-t">{t}</div><div class="cm-card-meta">{d}</div></div>',
+                     unsafe_allow_html=True)
+    st.markdown('<div class="cm-h2" style="margin-top:1.5rem">How it works</div>', unsafe_allow_html=True)
     st.markdown(f"""
-**AIE323 Data Mining, Project 5: Movie Recommendation & Audience Mining**
-
-- **Data:** MovieLens *ml-latest-small* (GroupLens Research): {len(D.ratings):,} ratings by {D.ratings.userId.nunique()} users on {len(MOVIES):,} movies, 1996 to 2018.
-- **Models:** popularity baseline, genre content-based, user-based and item-based collaborative filtering, matrix factorisation (all in `src/recsys.py`), and K-Means audience segmentation.
-- **Evaluation:** per-user temporal hold-out (latest 20% of each user's ratings), tuned on a separate validation split.
-- **Bonus features:** the what-if simulator re-runs the real models with your changes, and the assistant answers only from the project's data through tool calls.
-
-**Limitations:** recommendations reflect the tastes of 610 MovieLens users, mostly from 1996 to 2018, so recent movies are thin. Movies with no ratings can only be found by the genre model. Predictions show associations in the data, not causes.
-
-Dataset citation: F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context. ACM TiiS 5, 4: 19:1-19:19.
+- CineMatch learns from **{len(D.ratings):,} ratings** that **{D.ratings.userId.nunique()} movie fans** gave to **{len(MOVIES):,} movies**.
+- Its main engine looks for movies that the same people rated alike. If fans of the movies you love also loved another one, that movie moves up your list.
+- Your ratings stay in your browser tab only. Nothing is saved or shared after you close it.
+- Most of the ratings are from 1996 to 2018, so very new movies may be missing.
 """)
+    st.markdown("""<div class="cm-card-meta" style="margin-top:2rem;max-width:760px">
+Ratings data: MovieLens, GroupLens Research (F. M. Harper and J. A. Konstan, 2015, ACM TiiS 5(4)).<br>
+Movie posters: <a href="https://www.themoviedb.org" target="_blank">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
+</div>""", unsafe_allow_html=True)
 
 
 PAGES = {"🎬 Recommend": page_recommend, "🔀 What-if": page_whatif, "👥 Audience explorer": page_audiences,
          "📊 Model results": page_results, "🤖 Assistant": page_assistant, "ℹ️ About": page_about}
 with st.sidebar:
-    st.markdown('<div class="cm-brand">CINEMATCH</div><div class="cm-sub">MovieLens recommender & audience mining</div>', unsafe_allow_html=True)
+    st.markdown('<div class="cm-brand">CINEMATCH</div><div class="cm-sub">Find your next favourite movie</div>', unsafe_allow_html=True)
     page = st.radio("Go to", list(PAGES), label_visibility="collapsed")
-    st.divider()
-    st.caption(f"You have rated **{len(st.session_state.ratings)}** movie(s).")
-    st.caption("Data: MovieLens ml-latest-small. Models trained in notebooks/02.")
-    st.caption("Posters: this product uses the TMDB API but is not endorsed or certified by TMDB.")
 PAGES[page]()
