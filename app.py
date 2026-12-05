@@ -556,7 +556,7 @@ Full analysis: `notebooks/02_models_evaluation.ipynb` in the GitHub repository.
 
 
 def page_assistant():
-    st.title("Data mining assistant")
+    st.title("Cinema Assistant")
     key = _secret("GEMINI_API_KEY")
     model = _secret("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
     if key:
@@ -632,7 +632,7 @@ Popcorn logo: Microsoft Fluent Emoji (MIT licence).
 
 
 PAGES = {"🎬 Recommend": page_recommend, "🔀 What-if": page_whatif, "👥 Audience explorer": page_audiences,
-         "📊 Model results": page_results, "🤖 Assistant": page_assistant, "ℹ️ About": page_about}
+         "📊 Model results": page_results, "🤖 Cinema Assistant": page_assistant, "ℹ️ About": page_about}
 with st.sidebar:
     logo = f'<img src="data:image/png;base64,{LOGO_B64}" alt="" class="cm-logo">' if LOGO_B64 else ""
     st.markdown(f'<div class="cm-brand-row">{logo}<div class="cm-brand">CINEMATCH</div></div>'
