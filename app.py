@@ -16,7 +16,9 @@ import streamlit as st
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, "src"))
-from app_data import load_project  # noqa: E402
+from app_data import load_project, signature_movies  # noqa: E402
+
+DATA_VERSION = 2  # bump when load_project adds new fields, so the cached copy is rebuilt
 from assistant import EXAMPLES, DEFAULT_GEMINI_MODEL, answer_offline, answer_with_gemini, assign_segment  # noqa: E402
 from posters import poster_html, poster_paths  # noqa: E402
 from whatif import compare, list_stats, recommend_list  # noqa: E402
@@ -100,11 +102,13 @@ PRESETS = {
 
 
 @st.cache_resource(show_spinner="Loading data and trained models...")
-def get_data():
+def get_data(version: int = DATA_VERSION):
     return load_project(BASE)
 
 
-D = get_data()
+D = get_data(DATA_VERSION)
+if "signature" not in D.clustering:  # an older cached copy: add the field instead of crashing
+    D.clustering["signature"] = signature_movies(D.ratings, D.clustering["user_cluster"])
 MOVIES = D.movies
 if "ratings" not in st.session_state:
     st.session_state.ratings = {}

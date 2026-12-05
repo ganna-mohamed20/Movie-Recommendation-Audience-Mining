@@ -46,7 +46,7 @@ def load_project(base: str) -> ProjectData:
         top = clustering["lift"].loc[k].sort_values(ascending=False).index[0]
         names[int(k)] = SEGMENT_NAMES.get(top, f"Segment {k}")
     clustering["names"] = names
-    clustering["signature"] = signature_movies(ratings, clustering["user_cluster"])
+    clustering["signature"] = signature_movies(ratings, clustering["user_cluster"])  # also rebuilt in app.py if a cached copy lacks it
     return ProjectData(movies=movies, ratings=ratings, results=results, tuning=tuning,
                        clustering=clustering, models=models, genres=meta["genres"])
 
