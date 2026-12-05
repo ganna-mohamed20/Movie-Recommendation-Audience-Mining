@@ -70,6 +70,8 @@ h1 { font-family: 'Bebas Neue', sans-serif !important; font-weight: 400 !importa
 .cm-chip-star { color: #FFC24B; font-weight: 700; font-size: .85rem; white-space: nowrap; }
 .cm-hide { display: none; }
 [data-testid="stPopover"] button { border-radius: 999px; }
+[data-testid="stExpander"] details { background: #1A1A21; border: 1px solid #2A2A33 !important; border-radius: 12px !important; }
+[data-testid="stExpander"] summary:hover { color: #E50914; }
 .cm-h2 { font-size: 1.15rem; font-weight: 600; margin: .4rem 0 .8rem; }
 </style>
 """, unsafe_allow_html=True)
@@ -306,22 +308,24 @@ def page_recommend():
                                     "Predicted rating": st.column_config.NumberColumn(format="%.1f ⭐")})
     st.caption("Predicted rating = the model's estimate of the stars you would give. With only a few, all-high ratings, item-based CF predictions cluster near 5, so use the order of the list rather than the exact number.")
 
-    c1, c2 = st.columns([3, 2])
-    with c1:
-        mine = genre_mix(list(r), [v - 2.5 if v > 2.5 else 0 for v in r.values()])
-        theirs = genre_mix(recs.movieId)
-        gdf = pd.DataFrame({"Movies you liked": mine, "Recommendations": theirs}).fillna(0)
-        gdf = gdf[(gdf.sum(axis=1) > 0)].sort_values("Movies you liked", ascending=False)
-        fig = px.bar(gdf.reset_index().melt(id_vars="index"), x="index", y="value", color="variable", barmode="group",
-                     labels={"index": "", "value": "share of genre labels", "variable": ""}, title="Genre mix: your likes vs your recommendations")
-        st.plotly_chart(fig, width="stretch")
-    with c2:
-        if seg:
-            s = D.clustering["summary"].loc[seg["segment_id"]]
-            st.metric("Your audience segment", seg["name"], help="Assigned with the trained K-Means model from the genres of the movies you rated.")
-            st.write(f"{int(s['users'])} of 610 MovieLens users are in this segment. See **Audience explorer** for what defines it.")
-            top = [MOVIES.at[m, "label"] for m in D.clustering["top_by_cluster"][seg["segment_id"]][:5] if m not in r]
-            st.write("Favourites in your segment: " + ", ".join(top))
+    seg_label = f" · {seg['name']}" if seg else ""
+    with st.expander(f"Your taste profile: genre mix and audience segment{seg_label}", expanded=False):
+        c1, c2 = st.columns([3, 2])
+        with c1:
+            mine = genre_mix(list(r), [v - 2.5 if v > 2.5 else 0 for v in r.values()])
+            theirs = genre_mix(recs.movieId)
+            gdf = pd.DataFrame({"Movies you liked": mine, "Recommendations": theirs}).fillna(0)
+            gdf = gdf[(gdf.sum(axis=1) > 0)].sort_values("Movies you liked", ascending=False)
+            fig = px.bar(gdf.reset_index().melt(id_vars="index"), x="index", y="value", color="variable", barmode="group",
+                         labels={"index": "", "value": "share of genre labels", "variable": ""}, title="Genre mix: your likes vs your recommendations")
+            st.plotly_chart(fig, width="stretch")
+        with c2:
+            if seg:
+                s = D.clustering["summary"].loc[seg["segment_id"]]
+                st.metric("Your audience segment", seg["name"], help="Assigned with the trained K-Means model from the genres of the movies you rated.")
+                st.write(f"{int(s['users'])} of 610 MovieLens users are in this segment. See **Audience explorer** for what defines it.")
+                top = [MOVIES.at[m, "label"] for m in D.clustering["top_by_cluster"][seg["segment_id"]][:5] if m not in r]
+                st.write("Favourites in your segment: " + ", ".join(top))
 
     with st.expander("🔎 Find movies similar to one movie (item-based CF)"):
         pick = st.selectbox("Movie", list(SEARCH.label[:2000]), key="sim_pick")
