@@ -61,6 +61,15 @@ h1 { font-family: 'Bebas Neue', sans-serif !important; font-weight: 400 !importa
 [data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] p { font-weight: 600; color: #fff; }
 [data-testid="stSidebar"] [data-testid="stRadioOption"]:not([data-selected="true"]):hover { background: #24242D; }
 .cm-row a, .cm-row a:hover { text-decoration: none !important; color: inherit; }
+.cm-muted { font-size: .8rem; color: #A0A0AC; }
+.cm-panel-h { font-size: 1rem; font-weight: 600; margin-bottom: .3rem; }
+.st-key-cm_panel { background: #1A1A21; border-radius: 16px !important; padding: 8px; }
+[class*="st-key-cm_chip_"] { background: #24242D; border-radius: 10px; padding: 4px 6px 4px 6px; }
+.cm-chip-row { display: flex; align-items: center; gap: 10px; }
+.cm-chip-title { flex: 1; font-size: .85rem; font-weight: 500; line-height: 1.25; }
+.cm-chip-star { color: #FFC24B; font-weight: 700; font-size: .85rem; white-space: nowrap; }
+.cm-hide { display: none; }
+[data-testid="stPopover"] button { border-radius: 999px; }
 .cm-h2 { font-size: 1.15rem; font-weight: 600; margin: .4rem 0 .8rem; }
 </style>
 """, unsafe_allow_html=True)
@@ -134,41 +143,82 @@ def imdb_link(mid):
     return f"https://www.imdb.com/title/tt{int(i):07d}/" if pd.notna(i) else None
 
 
-def ratings_editor(key_prefix: str):
-    """Add/remove/change the visitor's ratings. Returns nothing; edits st.session_state.ratings in place."""
+SHORT_PRESET = {"Family animation fan": "Animation", "Crime & classics fan": "Crime classics",
+                "Sci-fi & action fan": "Sci-fi action", "Romantic comedy fan": "Rom-com"}
+
+
+def taste_panel():
+    """Top of the Recommend page: quick-start presets, add-a-movie card, your ratings, and settings pills.
+    Edits st.session_state.ratings in place and returns (model, n, genres, year_range)."""
     r = st.session_state.ratings
-    c1, c2, c3 = st.columns([5, 2, 1])
-    choice = c1.selectbox("Search a movie", [""] + list(SEARCH.label), key=f"{key_prefix}_search",
-                          help="About 3,500 movies with at least 3 ratings, most popular first. Start typing to search.")
-    val = c2.select_slider("Your rating", options=[x / 2 for x in range(1, 11)], value=4.0, key=f"{key_prefix}_val")
-    c3.write(""); c3.write("")
-    if c3.button("Add", key=f"{key_prefix}_add", width="stretch"):
-        if not choice:
-            st.warning("Pick a movie first.")
-        else:
-            r[LABEL_TO_ID[choice]] = float(val); st.rerun()
-    st.caption("Or start from an example profile:")
-    cols = st.columns(len(PRESETS) + 1)
-    for col, (name, pr) in zip(cols, PRESETS.items()):
-        if col.button(name, key=f"{key_prefix}_{name}", width="stretch"):
-            r.clear(); r.update(pr); st.rerun()
-    if cols[-1].button("Clear all", key=f"{key_prefix}_clear", width="stretch"):
-        r.clear(); st.rerun()
-    if r:
-        with st.expander(f"Your ratings ({len(r)}): edit or remove", expanded=False):
-            df = pd.DataFrame({"movie": [MOVIES.at[m, "label"] for m in r], "your rating": list(r.values()), "remove": False}, index=list(r))
-            ed = st.data_editor(df, key=f"{key_prefix}_editor", width="stretch", hide_index=True,
-                                column_config={"movie": st.column_config.TextColumn(disabled=True),
-                                               "your rating": st.column_config.NumberColumn(min_value=0.5, max_value=5.0, step=0.5),
-                                               "remove": st.column_config.CheckboxColumn()})
-            changed = False
-            for mid, row in zip(df.index, ed.itertuples()):
-                if row.remove:
-                    r.pop(mid, None); changed = True
-                elif float(row._2) != r.get(mid):
-                    r[mid] = float(row._2); changed = True
-            if changed:
-                st.rerun()
+    head, quick = st.columns([1.4, 3], vertical_alignment="bottom")
+    head.title("Tonight's picks")
+    with quick:
+        qc = st.columns([1, 1.25, 1.25, 1.25, 1.1], vertical_alignment="center")
+        qc[0].markdown('<div class="cm-muted">Quick start</div>', unsafe_allow_html=True)
+        for col, (name, pr) in zip(qc[1:], PRESETS.items()):
+            if col.button(SHORT_PRESET[name], key=f"preset_{name}", width="stretch",
+                          type="primary" if r == pr else "secondary"):
+                r.clear(); r.update(pr); st.rerun()
+
+    with st.container(border=True, key="cm_panel"):
+        left, right = st.columns([2, 3], gap="large")
+        with left:
+            st.markdown('<div class="cm-panel-h">Add a movie you\'ve seen</div>', unsafe_allow_html=True)
+            choice = st.selectbox("Search", SEARCH.label, index=None, placeholder="Type a title, e.g. Inception", key="add_search",
+                                  help="About 3,500 movies with at least 3 ratings, most popular first.")
+            val = st.select_slider("Your rating", options=[x / 2 for x in range(1, 11)], value=4.0, key="add_val",
+                                   format_func=lambda v: f"{v:.1f} ★")
+            if st.button("Add to my ratings", type="primary", width="stretch", key="add_btn"):
+                if not choice:
+                    st.warning("Pick a movie first.")
+                else:
+                    r[LABEL_TO_ID[choice]] = float(val); st.rerun()
+        with right:
+            h1, h2 = st.columns([3, 1], vertical_alignment="center")
+            h1.markdown(f'<div class="cm-panel-h">Your ratings ({len(r)})</div>', unsafe_allow_html=True)
+            if r and h2.button("Clear all", key="clear_all", type="tertiary"):
+                r.clear(); st.rerun()
+            if not r:
+                st.markdown('<div class="cm-muted">No ratings yet. Add a movie on the left or pick a quick start above.</div>',
+                            unsafe_allow_html=True)
+            else:
+                paths, _ = posters_for(list(r))
+                items = list(r.items())
+                for i in range(0, len(items), 2):
+                    cols = st.columns(2)
+                    for col, (mid, v) in zip(cols, items[i:i + 2]):
+                        with col.container(key=f"cm_chip_{mid}"):
+                            c1, c2 = st.columns([6, 1], vertical_alignment="center", gap="small")
+                            lab = MOVIES.at[mid, "label"]
+                            c1.markdown(f'<div class="cm-chip-row">{poster_html(lab, paths.get(mid), i, 32, 48).replace("cm-tile-title", "cm-hide")}'
+                                        f'<span class="cm-chip-title">{html.escape(lab)}</span><span class="cm-chip-star">★ {v:.1f}</span></div>',
+                                        unsafe_allow_html=True)
+                            if c2.button("✕", key=f"rm_{mid}", help=f"Remove {lab}", type="tertiary"):
+                                r.pop(mid, None); st.rerun()
+                st.caption("To change a rating, add the same movie again with the new stars.")
+
+    # settings as compact pills; each opens a small popover
+    ss = st.session_state
+    ss.setdefault("set_model", "Item-based CF"); ss.setdefault("set_n", 10)
+    ss.setdefault("set_genres", [])
+    y_lo, y_hi = ss.get("w_y0", 1900), ss.get("w_y1", 2018)
+    sc = st.columns([0.6, 1.9, 1.1, 1.4, 1.5, 2], vertical_alignment="center")
+    sc[0].markdown('<div class="cm-muted">Settings</div>', unsafe_allow_html=True)
+    with sc[1].popover(f"Model: {ss.set_model}", width="stretch"):
+        st.radio("Model", list(MODEL_HELP), key="set_model", captions=list(MODEL_HELP.values()))
+    with sc[2].popover(f"Top {ss.set_n}", width="stretch"):
+        st.number_input("How many recommendations", 5, 30, key="set_n")
+    g = ss.set_genres
+    with sc[3].popover("Genres: " + ("All" if not g else g[0] if len(g) == 1 else f"{len(g)} picked"), width="stretch"):
+        st.multiselect("Only these genres", D.genres, key="set_genres", placeholder="All genres")
+    with sc[4].popover(f"Years: {min(y_lo, y_hi)}–{max(y_lo, y_hi)}", width="stretch"):
+        y0, y1 = st.columns(2)
+        y0.number_input("From", 1900, 2018, value=1900, key="w_y0")
+        y1.number_input("To", 1900, 2018, value=2018, key="w_y1")
+    sc[5].markdown('<div class="cm-muted" style="text-align:right">Picks update as you change anything</div>', unsafe_allow_html=True)
+    lo, hi = sorted((int(ss.w_y0), int(ss.w_y1)))
+    return ss.set_model, int(ss.set_n), list(ss.set_genres), (lo, hi)
 
 
 def genre_mix(ids, weights=None):
@@ -181,24 +231,15 @@ def genre_mix(ids, weights=None):
 
 # ======================================================================= pages
 def page_recommend():
-    st.title("Tonight's picks")
-    st.write("Rate a few movies you know. The app runs the trained recommender on your ratings and explains each pick.")
-    ratings_editor("rec")
+    model, n, genres, yr = taste_panel()
     r = st.session_state.ratings
     if not r:
-        st.info("Add at least one movie (5 or more gives much better results), or click an example profile above.")
+        st.info("Add at least one movie (5 or more gives much better results), or pick a quick start above.")
         return
     if len(r) < 5:
         st.warning(f"You rated {len(r)} movie(s). Our cold-start tests show quality keeps improving up to about 20 ratings, so add a few more if you can.")
     if all(v < 3 for v in r.values()):
         st.warning("All your ratings are low, so the model only knows what you dislike. Add a movie you liked.")
-
-    st.divider()
-    s1, s2, s3, s4 = st.columns([2, 1, 2, 2])
-    model = s1.selectbox("Model", list(MODEL_HELP), help="\n\n".join(f"**{k}**: {v}" for k, v in MODEL_HELP.items()))
-    n = s2.number_input("How many", 5, 30, 10)
-    genres = s3.multiselect("Only these genres (optional)", D.genres)
-    yr = s4.slider("Release years", 1900, 2018, (1900, 2018))
     st.caption(MODEL_HELP[model])
 
     recs = recommend_list(D, r, model_name=model, n=int(n), genres_only=genres or None,
