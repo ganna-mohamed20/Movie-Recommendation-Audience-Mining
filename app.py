@@ -9,16 +9,67 @@ import sys
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import html
 import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, "src"))
 from app_data import load_project  # noqa: E402
 from assistant import EXAMPLES, DEFAULT_GEMINI_MODEL, answer_offline, answer_with_gemini, assign_segment  # noqa: E402
+from posters import poster_html, poster_paths  # noqa: E402
 from whatif import compare, list_stats, recommend_list  # noqa: E402
 
-st.set_page_config(page_title="Movie Recommender & Audience Mining", page_icon="🎬", layout="wide")
+st.set_page_config(page_title="CineMatch: Movie Recommender & Audience Mining", page_icon="🎬", layout="wide")
+
+# ---- Cinema Dark look: fonts, cards, posters, and dark charts
+ACCENT, GOLD, MUTED = "#E50914", "#FFC24B", "#A0A0AC"
+st.markdown("""
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+html, body, [class*="css"], .stMarkdown, .stButton button { font-family: Inter, system-ui, sans-serif; }
+h1 { font-family: 'Bebas Neue', sans-serif !important; font-weight: 400 !important; letter-spacing: 1px; font-size: 3.2rem !important; }
+[data-testid="stSidebar"] { border-right: 1px solid #26262E; }
+.stButton button { border-radius: 999px; }
+.cm-brand { font-family: 'Bebas Neue', sans-serif; font-size: 2.4rem; color: #E50914; line-height: 1; letter-spacing: 1px; }
+.cm-sub { font-size: .8rem; color: #A0A0AC; margin-bottom: .6rem; }
+.cm-hero { background: #1A1A21; border: 1px solid #2A2A33; border-radius: 16px; padding: 24px; display: flex; gap: 28px; margin: .5rem 0 1.5rem; flex-wrap: wrap; }
+.cm-hero-info { display: flex; flex-direction: column; gap: 10px; justify-content: center; flex: 1; min-width: 260px; }
+.cm-kicker { font-size: .75rem; letter-spacing: 2px; color: #E50914; font-weight: 700; }
+.cm-hero-title { font-family: 'Bebas Neue', sans-serif; font-size: 3.6rem; line-height: .95; margin: 0; color: #F2F2F2; letter-spacing: 1px; }
+.cm-hero-title span { color: #A0A0AC; font-size: 2.2rem; }
+.cm-chip { display: inline-block; border: 1px solid #3A3A46; border-radius: 999px; padding: 4px 12px; font-size: .8rem; margin: 0 6px 6px 0; }
+.cm-score { color: #FFC24B; font-weight: 700; font-size: 1.15rem; }
+.cm-score small { color: #A0A0AC; font-weight: 400; font-size: .85rem; }
+.cm-why { color: #C8C8D2; font-size: .95rem; max-width: 640px; }
+.cm-links a { color: #F2F2F2; border: 1px solid #4A4A56; border-radius: 8px; padding: 8px 14px; text-decoration: none; font-size: .85rem; }
+.cm-links a:hover { border-color: #E50914; }
+.cm-row { display: flex; gap: 16px; flex-wrap: wrap; }
+.cm-card { width: 150px; display: flex; flex-direction: column; gap: 5px; }
+.cm-card-title { font-size: .85rem; font-weight: 600; line-height: 1.3; color: #F2F2F2; }
+.cm-card-meta { font-size: .75rem; color: #A0A0AC; line-height: 1.35; }
+.cm-poster { position: relative; border-radius: 8px; overflow: hidden; flex-shrink: 0; background: #1A1A21; }
+.cm-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cm-tile { display: flex; align-items: flex-end; padding: 10px; box-sizing: border-box; }
+.cm-tile-title { font-family: 'Bebas Neue', sans-serif; font-size: 1.5rem; line-height: 1; color: rgba(255,255,255,.92); }
+.cm-badge { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.7); color: #FFC24B; border-radius: 6px; padding: 3px 7px; font-size: .75rem; font-weight: 700; }
+[data-testid="stSidebar"] [role="radiogroup"] { gap: 4px; width: 100%; }
+[data-testid="stSidebar"] [data-testid="stRadioOption"] { padding: 9px 14px; border-radius: 8px; width: 100%; margin: 0; box-sizing: border-box; }
+[data-testid="stSidebar"] [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none; }
+[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] { background: #E50914; }
+[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] p { font-weight: 600; color: #fff; }
+[data-testid="stSidebar"] [data-testid="stRadioOption"]:not([data-selected="true"]):hover { background: #24242D; }
+.cm-row a, .cm-row a:hover { text-decoration: none !important; color: inherit; }
+.cm-h2 { font-size: 1.15rem; font-weight: 600; margin: .4rem 0 .8rem; }
+</style>
+""", unsafe_allow_html=True)
+_tpl = pio.templates["plotly_dark"]
+_tpl.layout.paper_bgcolor = "rgba(0,0,0,0)"
+_tpl.layout.plot_bgcolor = "rgba(0,0,0,0)"
+_tpl.layout.colorway = [ACCENT, GOLD, "#2EC4B6", "#8B9CFF", "#F78FB3", "#9AD576", "#C8C8D2"]
+_tpl.layout.font.family = "Inter, sans-serif"
+pio.templates.default = "plotly_dark"
 
 MODEL_HELP = {
     "Item-based CF": "Recommends movies that people rated similarly to the ones you liked. Best ranking quality in our tests (NDCG@10 0.111).",
@@ -51,6 +102,29 @@ SEARCH = MOVIES[MOVIES.n >= 3].sort_values("n", ascending=False)
 LABEL_TO_ID = dict(zip(SEARCH.label, SEARCH.index))
 
 
+def _secret(name):
+    try:
+        return st.secrets.get(name) or os.environ.get(name)
+    except Exception:
+        return os.environ.get(name)
+
+
+def posters_for(mids):
+    """{movieId: TMDB poster path or None}; empty when no TMDB key is set."""
+    cache = st.session_state.setdefault("poster_cache", {})
+    tm = {m: MOVIES.at[m, "tmdbId"] for m in mids}
+    got = poster_paths([t for t in tm.values() if pd.notna(t)], _secret("TMDB_API_KEY"), cache)
+    return {m: got.get(int(t)) if pd.notna(t) else None for m, t in tm.items()}
+
+
+def split_title(label):
+    """'Up (2009)' -> ('Up', '2009')."""
+    if label.endswith(")") and "(" in label:
+        t, y = label.rsplit("(", 1)
+        return t.strip(), y[:-1]
+    return label, ""
+
+
 def imdb_link(mid):
     i = MOVIES.at[mid, "imdbId"] if "imdbId" in MOVIES.columns else None
     return f"https://www.imdb.com/title/tt{int(i):07d}/" if pd.notna(i) else None
@@ -77,19 +151,20 @@ def ratings_editor(key_prefix: str):
     if cols[-1].button("Clear all", key=f"{key_prefix}_clear", width="stretch"):
         r.clear(); st.rerun()
     if r:
-        df = pd.DataFrame({"movie": [MOVIES.at[m, "label"] for m in r], "your rating": list(r.values()), "remove": False}, index=list(r))
-        ed = st.data_editor(df, key=f"{key_prefix}_editor", width="stretch", hide_index=True,
-                            column_config={"movie": st.column_config.TextColumn(disabled=True),
-                                           "your rating": st.column_config.NumberColumn(min_value=0.5, max_value=5.0, step=0.5),
-                                           "remove": st.column_config.CheckboxColumn()})
-        changed = False
-        for mid, row in zip(df.index, ed.itertuples()):
-            if row.remove:
-                r.pop(mid, None); changed = True
-            elif float(row._2) != r.get(mid):
-                r[mid] = float(row._2); changed = True
-        if changed:
-            st.rerun()
+        with st.expander(f"Your ratings ({len(r)}): edit or remove", expanded=False):
+            df = pd.DataFrame({"movie": [MOVIES.at[m, "label"] for m in r], "your rating": list(r.values()), "remove": False}, index=list(r))
+            ed = st.data_editor(df, key=f"{key_prefix}_editor", width="stretch", hide_index=True,
+                                column_config={"movie": st.column_config.TextColumn(disabled=True),
+                                               "your rating": st.column_config.NumberColumn(min_value=0.5, max_value=5.0, step=0.5),
+                                               "remove": st.column_config.CheckboxColumn()})
+            changed = False
+            for mid, row in zip(df.index, ed.itertuples()):
+                if row.remove:
+                    r.pop(mid, None); changed = True
+                elif float(row._2) != r.get(mid):
+                    r[mid] = float(row._2); changed = True
+            if changed:
+                st.rerun()
 
 
 def genre_mix(ids, weights=None):
@@ -102,7 +177,7 @@ def genre_mix(ids, weights=None):
 
 # ======================================================================= pages
 def page_recommend():
-    st.title("🎬 Get movie recommendations")
+    st.title("Tonight's picks")
     st.write("Rate a few movies you know. The app runs the trained recommender on your ratings and explains each pick.")
     ratings_editor("rec")
     r = st.session_state.ratings
@@ -149,10 +224,38 @@ def page_recommend():
                      "Predicted rating": round(float(p), 1) if pd.notna(p) else None,
                      "Avg rating (n)": f"{row['mean']:.2f} ({int(row.n)})" if pd.notna(row["mean"]) else "no ratings yet",
                      "Why": reason, "IMDb": imdb_link(mid)})
-    st.subheader(f"Top {len(rows)} for you ({model})")
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
-                 column_config={"IMDb": st.column_config.LinkColumn(display_text="open"),
-                                "Predicted rating": st.column_config.NumberColumn(format="%.1f ⭐")})
+    mids = list(recs.movieId)
+    paths = posters_for(mids)
+    top, mid0 = rows[0], mids[0]
+    t0, y0 = split_title(top["Movie"])
+    chips = "".join(f'<span class="cm-chip">{html.escape(g)}</span>' for g in top["Genres"].split(", "))
+    score0 = f'★ {top["Predicted rating"]:.1f} <small>predicted for you</small>' if top["Predicted rating"] is not None else ""
+    link0 = f'<div class="cm-links"><a href="{top["IMDb"]}" target="_blank">Open on IMDb</a></div>' if top["IMDb"] else ""
+    st.markdown(f"""<div class="cm-hero">{poster_html(top["Movie"], paths.get(mid0), 0, 180, 270)}
+<div class="cm-hero-info"><div class="cm-kicker">YOUR TOP PICK · {html.escape(model.upper())}</div>
+<div class="cm-hero-title">{html.escape(t0)} <span>{html.escape(y0)}</span></div>
+<div>{chips}</div><div class="cm-score">{score0}</div>
+<div class="cm-why">{html.escape(top["Why"])}. Average {html.escape(top["Avg rating (n)"])}.</div>{link0}</div></div>""",
+                unsafe_allow_html=True)
+    seg = assign_segment(D, r)
+    cards = []
+    for i, (row_, mid) in enumerate(zip(rows[1:], mids[1:]), start=1):
+        badge = f'★ {row_["Predicted rating"]:.1f}' if row_["Predicted rating"] is not None else ""
+        poster = poster_html(row_["Movie"], paths.get(mid), i, 150, 225, badge)
+        if row_["IMDb"]:
+            poster = f'<a href="{row_["IMDb"]}" target="_blank" title="Open on IMDb">{poster}</a>'
+        cards.append(f'<div class="cm-card">{poster}<div class="cm-card-title">{row_["#"]}. {html.escape(row_["Movie"])}</div>'
+                     f'<div class="cm-card-meta">{html.escape(row_["Why"])}</div></div>')
+    if cards:
+        who = f"a {seg['name'].lower()} fan" if seg else "you"
+        st.markdown(f'<div class="cm-h2">More for {html.escape(who)}</div><div class="cm-row">{"".join(cards)}</div>',
+                    unsafe_allow_html=True)
+    if not _secret("TMDB_API_KEY"):
+        st.caption("Posters appear once a TMDB API key is added to the app's secrets as TMDB_API_KEY. Until then each movie shows a coloured tile.")
+    with st.expander(f"Show the top {len(rows)} as a table"):
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
+                     column_config={"IMDb": st.column_config.LinkColumn(display_text="open"),
+                                    "Predicted rating": st.column_config.NumberColumn(format="%.1f ⭐")})
     st.caption("Predicted rating = the model's estimate of the stars you would give. With only a few, all-high ratings, item-based CF predictions cluster near 5, so use the order of the list rather than the exact number.")
 
     c1, c2 = st.columns([3, 2])
@@ -165,7 +268,6 @@ def page_recommend():
                      labels={"index": "", "value": "share of genre labels", "variable": ""}, title="Genre mix: your likes vs your recommendations")
         st.plotly_chart(fig, width="stretch")
     with c2:
-        seg = assign_segment(D, r)
         if seg:
             s = D.clustering["summary"].loc[seg["segment_id"]]
             st.metric("Your audience segment", seg["name"], help="Assigned with the trained K-Means model from the genres of the movies you rated.")
@@ -185,7 +287,7 @@ def page_recommend():
 
 
 def page_whatif():
-    st.title("🔀 What-if analysis")
+    st.title("What-if analysis")
     st.write("Change your inputs or the model settings and see how the **same trained model** changes its recommendations. "
              "The left list uses your current ratings and default settings; the right list uses your changes.")
     r = st.session_state.ratings
@@ -267,7 +369,7 @@ def page_whatif():
 
 
 def page_audiences():
-    st.title("👥 Audience explorer")
+    st.title("Audience explorer")
     c = D.clustering; s = c["summary"]; names = c["names"]
     st.write("We clustered the 610 MovieLens users by the genres they watch (K-Means, k = 4, on standardised genre shares). "
              "The segments are real but overlap (silhouette 0.117), so treat them as tendencies rather than strict groups.")
@@ -299,11 +401,11 @@ def page_audiences():
     a.write("\n".join(f"{i+1}. {MOVIES.at[m, 'label']}" for i, m in enumerate(c["top_by_cluster"][k])))
     like = c["like"].loc[k].sort_values()
     b.plotly_chart(px.bar(like, orientation="h", labels={"value": "rating vs the user's own average", "index": ""},
-                          title="How this segment rates each genre (relative to their own average)"), width="stretch")
+                          title="How this segment rates each genre (relative to their own average)").update_layout(showlegend=False), width="stretch")
 
 
 def page_results():
-    st.title("📊 How well do the models work?")
+    st.title("How well do the models work?")
     st.write("Evaluated on each user's **latest 20% of ratings**, held out from training. A held-out movie rated 4 or more counts as relevant.")
     res = D.results.drop(columns=[c for c in D.results.columns if "seconds" in c])
     st.dataframe(res.style.format("{:.3f}").highlight_max(subset=["Precision@10", "Recall@10", "NDCG@10", "HitRate@10", "Coverage"], color="#c6efce")
@@ -328,15 +430,10 @@ Full analysis: `notebooks/02_models_evaluation.ipynb` in the GitHub repository.
 """)
 
 
-def _secret(name):
-    try:
-        return st.secrets.get(name) or os.environ.get(name)
-    except Exception:
-        return os.environ.get(name)
 
 
 def page_assistant():
-    st.title("🤖 Data mining assistant")
+    st.title("Data mining assistant")
     key = _secret("GEMINI_API_KEY")
     model = _secret("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
     if key:
@@ -380,7 +477,7 @@ def page_assistant():
 
 
 def page_about():
-    st.title("ℹ️ About this project")
+    st.title("About this project")
     st.markdown(f"""
 **AIE323 Data Mining, Project 5: Movie Recommendation & Audience Mining**
 
@@ -398,9 +495,10 @@ Dataset citation: F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens D
 PAGES = {"🎬 Recommend": page_recommend, "🔀 What-if": page_whatif, "👥 Audience explorer": page_audiences,
          "📊 Model results": page_results, "🤖 Assistant": page_assistant, "ℹ️ About": page_about}
 with st.sidebar:
-    st.header("🎬 Movie Recommender")
+    st.markdown('<div class="cm-brand">CINEMATCH</div><div class="cm-sub">MovieLens recommender & audience mining</div>', unsafe_allow_html=True)
     page = st.radio("Go to", list(PAGES), label_visibility="collapsed")
     st.divider()
     st.caption(f"You have rated **{len(st.session_state.ratings)}** movie(s).")
     st.caption("Data: MovieLens ml-latest-small. Models trained in notebooks/02.")
+    st.caption("Posters: this product uses the TMDB API but is not endorsed or certified by TMDB.")
 PAGES[page]()

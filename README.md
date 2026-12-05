@@ -131,6 +131,11 @@ These show how the model responds to its inputs. Model predictions do not establ
    ```toml
    GEMINI_API_KEY = "your-key"
    ```
-5. Click **Deploy**. First start takes a few minutes. Add the app URL at the top of this README.
+5. Optional, for movie posters: create a free account at https://www.themoviedb.org, open Settings > API, and add the key (the short API key or the long read access token both work) to the same Secrets box:
+   ```toml
+   TMDB_API_KEY = "your-tmdb-key"
+   ```
+   Without it the app shows a coloured tile in place of each poster. This product uses the TMDB API but is not endorsed or certified by TMDB.
+6. Click **Deploy**. First start takes a few minutes. Add the app URL at the top of this README.
 
 For local runs with the assistant, copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and add your key (the file is git-ignored), or set the `GEMINI_API_KEY` environment variable.
