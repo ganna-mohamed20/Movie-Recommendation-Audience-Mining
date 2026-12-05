@@ -28,6 +28,8 @@ import base64  # noqa: E402
 LOGO_PATH = os.path.join(BASE, "assets", "logo_popcorn.png")  # Microsoft Fluent Emoji 3D, MIT licence (assets/LICENSE-fluentui-emoji.txt)
 LOGO_B64 = base64.b64encode(open(LOGO_PATH, "rb").read()).decode() if os.path.exists(LOGO_PATH) else ""
 st.set_page_config(page_title="CineMatch: Movie Recommender & Audience Mining", page_icon=LOGO_PATH if LOGO_B64 else "🎬", layout="wide")
+if LOGO_B64:  # shows the popcorn at the top-left, also when the sidebar is collapsed
+    st.logo(LOGO_PATH, size="large", icon_image=os.path.join(BASE, "assets", "logo_wordmark.png"))
 
 # ---- Cinema Dark look: fonts, cards, posters, and dark charts
 ACCENT, GOLD, MUTED = "#E50914", "#FFC24B", "#A0A0AC"
@@ -41,6 +43,8 @@ h1 { font-family: 'Bebas Neue', sans-serif !important; font-weight: 400 !importa
 .cm-brand { font-family: 'Bebas Neue', sans-serif; font-size: 2.4rem; color: #E50914; line-height: 1; letter-spacing: 1px; }
 .cm-brand-row { display: flex; align-items: center; gap: 8px; }
 .cm-logo { width: 46px; height: 46px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
+[data-testid="stSidebarHeader"] [data-testid="stSidebarLogo"], [data-testid="stSidebarHeader"] img[data-testid="stLogo"] { display: none; }
+[data-testid="stHeader"] img[data-testid="stHeaderLogo"], [data-testid="stHeaderLogo"] { height: 2.2rem; }
 .cm-sub { font-size: .8rem; color: #A0A0AC; margin-bottom: .6rem; }
 .cm-hero { background: #1A1A21; border: 1px solid #2A2A33; border-radius: 16px; padding: 24px; display: flex; gap: 28px; margin: .5rem 0 1.5rem; flex-wrap: wrap; }
 .cm-hero-info { display: flex; flex-direction: column; gap: 10px; justify-content: center; flex: 1; min-width: 260px; }
