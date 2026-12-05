@@ -218,25 +218,28 @@ def taste_panel():
 
     # settings as compact pills; each opens a small popover
     ss = st.session_state
-    ss.setdefault("set_model", "Item-based CF"); ss.setdefault("set_n", 10)
-    ss.setdefault("set_genres", [])
+    m_now, n_now = ss.get("w_model", "Item-based CF"), int(ss.get("w_n", 10))
+    g_now, match_now = ss.get("w_genres", []), ss.get("w_match", "Strong")
     y_lo, y_hi = ss.get("w_y0", 1900), ss.get("w_y1", 2018)
-    sc = st.columns([0.6, 1.9, 1.1, 1.4, 1.5, 2], vertical_alignment="center")
+    sc = st.columns([0.6, 1.9, 1.0, 1.3, 1.5, 1.7, 1.4], vertical_alignment="center")
     sc[0].markdown('<div class="cm-muted">Settings</div>', unsafe_allow_html=True)
-    with sc[1].popover(f"Model: {ss.set_model}", width="stretch"):
-        st.radio("Model", list(MODEL_HELP), key="set_model", captions=list(MODEL_HELP.values()))
-    with sc[2].popover(f"Top {ss.set_n}", width="stretch"):
-        st.number_input("How many recommendations", 5, 30, key="set_n")
-    g = ss.set_genres
-    with sc[3].popover("Genres: " + ("All" if not g else g[0] if len(g) == 1 else f"{len(g)} picked"), width="stretch"):
-        st.multiselect("Only these genres", D.genres, key="set_genres", placeholder="All genres")
+    with sc[1].popover(f"Model: {m_now}", width="stretch"):
+        st.radio("Model", list(MODEL_HELP), index=0, key="w_model", captions=list(MODEL_HELP.values()))
+    with sc[2].popover(f"Top {n_now}", width="stretch"):
+        st.number_input("How many recommendations", 5, 30, value=10, key="w_n")
+    with sc[3].popover("Genres: " + ("All" if not g_now else g_now[0] if len(g_now) == 1 else f"{len(g_now)} picked"), width="stretch"):
+        st.multiselect("Only these genres", D.genres, default=[], key="w_genres", placeholder="All genres")
     with sc[4].popover(f"Years: {min(y_lo, y_hi)}–{max(y_lo, y_hi)}", width="stretch"):
         y0, y1 = st.columns(2)
         y0.number_input("From", 1900, 2018, value=1900, key="w_y0")
         y1.number_input("To", 1900, 2018, value=2018, key="w_y1")
-    sc[5].markdown('<div class="cm-muted" style="text-align:right">Picks update as you change anything</div>', unsafe_allow_html=True)
+    with sc[5].popover(f"Genre match: {match_now}", width="stretch"):
+        st.radio("Keep picks close to the genres you like", ["Off", "Some", "Strong"], index=2, key="w_match",
+                 captions=["Pure item-based CF ranking", "A light nudge towards your genres",
+                           "Mostly your genres (about 8% lower NDCG on held-out users)"])
+    sc[6].markdown('<div class="cm-muted" style="text-align:right">Picks update as you change anything</div>', unsafe_allow_html=True)
     lo, hi = sorted((int(ss.w_y0), int(ss.w_y1)))
-    return ss.set_model, int(ss.set_n), list(ss.set_genres), (lo, hi)
+    return ss.w_model, int(ss.w_n), list(ss.w_genres), (lo, hi), {"Off": 0.0, "Some": 0.3, "Strong": 0.6}[ss.w_match]
 
 
 def genre_mix(ids, weights=None):
@@ -249,7 +252,7 @@ def genre_mix(ids, weights=None):
 
 # ======================================================================= pages
 def page_recommend():
-    model, n, genres, yr = taste_panel()
+    model, n, genres, yr, match = taste_panel()
     r = st.session_state.ratings
     if not r:
         st.info("Add at least one movie (5 or more gives much better results), or pick a quick start above.")
@@ -261,7 +264,7 @@ def page_recommend():
     st.caption(MODEL_HELP[model])
 
     recs = recommend_list(D, r, model_name=model, n=int(n), genres_only=genres or None,
-                          year_range=None if yr == (1900, 2018) else yr)
+                          year_range=None if yr == (1900, 2018) else yr, taste_match=match)
     if recs.empty:
         st.error("No movies match these filters. Try fewer genres or a wider year range.")
         return

@@ -18,10 +18,13 @@ def model_with_k(model, k: int):
 
 def recommend_list(D, ratings: dict, model_name: str = "Item-based CF", n: int = 10, k: int | None = None,
                    diversity: float = 0.0, genre_boost: dict | None = None, min_ratings: int = 0,
-                   exclude_top_popular: int = 0, year_range: tuple | None = None, genres_only: list | None = None) -> pd.DataFrame:
+                   exclude_top_popular: int = 0, year_range: tuple | None = None, genres_only: list | None = None,
+                   taste_match: float = 0.0) -> pd.DataFrame:
     """Score every movie with the chosen trained model, then apply the user's settings:
     genre boosts (added to the standardised score), filters, and MMR diversity re-ranking
-    (lambda = diversity: 0 = pure relevance, 1 = maximum genre variety)."""
+    (lambda = diversity: 0 = pure relevance, 1 = maximum genre variety).
+    taste_match in [0, 1] re-ranks the model's top candidates by (1 - taste_match) * model score + taste_match *
+    genre match with the visitor's liked-genre profile (ratings above 2.5, weighted by how far above)."""
     mdl = D.models[model_name]
     if model_name == "Item-based CF" and k:
         mdl = model_with_k(mdl, k)
@@ -52,6 +55,17 @@ def recommend_list(D, ratings: dict, model_name: str = "Item-based CF", n: int =
     z[~ok] = -np.inf
     pool = np.argsort(-z)[: max(200, n * 10)]
     pool = pool[np.isfinite(z[pool])]
+    if taste_match and len(pool):
+        rid = [m for m in ratings if m in D.movies.index]
+        wts = np.array([max(ratings[m] - 2.5, 0.0) for m in rid])
+        prof = (D.movies.loc[rid, D.genres].fillna(0).values.astype(float) * wts[:, None]).sum(0)
+        if prof.sum() > 0:
+            prof = prof / np.linalg.norm(prof)
+            rel = (z[pool] - z[pool].min()) / (z[pool].max() - z[pool].min() + 1e-9)
+            mix = (1 - taste_match) * rel + taste_match * (Gn[pool] @ prof)
+            order = np.argsort(-mix)
+            pool = pool[order]
+            z = z.copy(); z[pool] = mix[order]
     chosen = []
     if diversity > 0 and len(pool) > n:
         rel = (z[pool] - z[pool].min()) / (z[pool].max() - z[pool].min() + 1e-9)
