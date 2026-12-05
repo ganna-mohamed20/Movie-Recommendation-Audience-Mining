@@ -24,7 +24,10 @@ from assistant import EXAMPLES, DEFAULT_GEMINI_MODEL, answer_offline, answer_wit
 from posters import poster_html, poster_paths  # noqa: E402
 from whatif import compare, list_stats, recommend_list  # noqa: E402
 
-st.set_page_config(page_title="CineMatch: Movie Recommender & Audience Mining", page_icon="🎬", layout="wide")
+import base64  # noqa: E402
+LOGO_PATH = os.path.join(BASE, "assets", "logo_popcorn.png")  # Microsoft Fluent Emoji 3D, MIT licence (assets/LICENSE-fluentui-emoji.txt)
+LOGO_B64 = base64.b64encode(open(LOGO_PATH, "rb").read()).decode() if os.path.exists(LOGO_PATH) else ""
+st.set_page_config(page_title="CineMatch: Movie Recommender & Audience Mining", page_icon=LOGO_PATH if LOGO_B64 else "🎬", layout="wide")
 
 # ---- Cinema Dark look: fonts, cards, posters, and dark charts
 ACCENT, GOLD, MUTED = "#E50914", "#FFC24B", "#A0A0AC"
@@ -36,6 +39,8 @@ h1 { font-family: 'Bebas Neue', sans-serif !important; font-weight: 400 !importa
 [data-testid="stSidebar"] { border-right: 1px solid #26262E; }
 .stButton button { border-radius: 999px; }
 .cm-brand { font-family: 'Bebas Neue', sans-serif; font-size: 2.4rem; color: #E50914; line-height: 1; letter-spacing: 1px; }
+.cm-brand-row { display: flex; align-items: center; gap: 8px; }
+.cm-logo { width: 46px; height: 46px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
 .cm-sub { font-size: .8rem; color: #A0A0AC; margin-bottom: .6rem; }
 .cm-hero { background: #1A1A21; border: 1px solid #2A2A33; border-radius: 16px; padding: 24px; display: flex; gap: 28px; margin: .5rem 0 1.5rem; flex-wrap: wrap; }
 .cm-hero-info { display: flex; flex-direction: column; gap: 10px; justify-content: center; flex: 1; min-width: 260px; }
@@ -587,13 +592,16 @@ and it finds films that people with the same taste loved, then tells you why eac
 """)
     st.markdown("""<div class="cm-card-meta" style="margin-top:2rem;max-width:760px">
 Ratings data: MovieLens, GroupLens Research (F. M. Harper and J. A. Konstan, 2015, ACM TiiS 5(4)).<br>
-Movie posters: <a href="https://www.themoviedb.org" target="_blank">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
+Movie posters: <a href="https://www.themoviedb.org" target="_blank">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.<br>
+Popcorn logo: Microsoft Fluent Emoji (MIT licence).
 </div>""", unsafe_allow_html=True)
 
 
 PAGES = {"🎬 Recommend": page_recommend, "🔀 What-if": page_whatif, "👥 Audience explorer": page_audiences,
          "📊 Model results": page_results, "🤖 Assistant": page_assistant, "ℹ️ About": page_about}
 with st.sidebar:
-    st.markdown('<div class="cm-brand">CINEMATCH</div><div class="cm-sub">Find your next favourite movie</div>', unsafe_allow_html=True)
+    logo = f'<img src="data:image/png;base64,{LOGO_B64}" alt="" class="cm-logo">' if LOGO_B64 else ""
+    st.markdown(f'<div class="cm-brand-row">{logo}<div class="cm-brand">CINEMATCH</div></div>'
+                '<div class="cm-sub">Find your next favourite movie</div>', unsafe_allow_html=True)
     page = st.radio("Go to", list(PAGES), label_visibility="collapsed")
 PAGES[page]()
