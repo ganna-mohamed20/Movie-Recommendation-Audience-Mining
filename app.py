@@ -86,6 +86,23 @@ h1 { font-family: 'Bebas Neue', sans-serif !important; font-weight: 400 !importa
 [data-testid="stExpander"] summary:hover { color: #E50914; }
 .cm-feature { background: #1A1A21; border: 1px solid #2A2A33; border-radius: 12px; padding: 16px; height: 100%; }
 .cm-feature-t { font-weight: 600; margin-bottom: 6px; color: #F2F2F2; }
+.cm-banner { background: #1A1A21; border: 1px solid #2A2A33; border-radius: 20px; padding: 22px 26px; display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
+.cm-hero-logo { width: 84px; height: 84px; filter: drop-shadow(0 8px 10px rgba(0,0,0,.5)); }
+.cm-banner-title { color: #F2F2F2 !important; font-family: 'Bebas Neue', sans-serif !important; font-size: 3.6rem !important; line-height: .95 !important; padding: 0 !important; margin: 0 !important; font-weight: 400 !important; }
+.cm-banner-title b { color: #E50914 !important; font-weight: 400; }
+.cm-banner-sub { color: #A0A0AC; font-size: 1rem; margin-top: 6px; }
+[class*="st-key-cm_taste_"] { position: relative; }
+.cm-taste { margin-bottom: 10px; height: 88px; overflow: hidden; background: #16161C; border: 1px solid #2A2A33; border-radius: 16px; padding: 12px 14px; display: flex; gap: 14px; align-items: center; transition: border-color .15s, background .15s; }
+[class*="st-key-cm_taste_"]:hover .cm-taste { border-color: #E50914; background: #1E1E26; }
+.cm-taste-on { border-color: #E50914; background: #24242D; }
+.cm-taste-posters { display: flex; }
+.cm-taste-posters .cm-poster { border-radius: 5px; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+.cm-taste-posters .cm-poster + .cm-poster { margin-left: -16px; }
+.cm-taste-t { font-weight: 700; font-size: 1rem; color: #F2F2F2; white-space: nowrap; }
+.cm-taste .cm-card-meta { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+[class*="st-key-cm_taste_"] [data-testid="stElementContainer"]:has(.stButton) { position: absolute !important; inset: 0; z-index: 2; width: 100% !important; height: 100% !important; }
+[class*="st-key-cm_taste_"] .stButton, [class*="st-key-cm_taste_"] .stButton > div { position: static; width: 100%; height: 100%; margin: 0; }
+[class*="st-key-cm_taste_"] .stButton button { width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .cm-h2 { font-size: 1.15rem; font-weight: 600; margin: .4rem 0 .8rem; }
 </style>
 """, unsafe_allow_html=True)
@@ -161,6 +178,8 @@ def imdb_link(mid):
     return f"https://www.imdb.com/title/tt{int(i):07d}/" if pd.notna(i) else None
 
 
+PRESET_EXAMPLES = {"Family animation fan": "Toy Story, Monsters, Inc.", "Crime & classics fan": "The Godfather, Pulp Fiction",
+                   "Sci-fi & action fan": "Star Wars, The Matrix", "Romantic comedy fan": "Groundhog Day, Notting Hill"}
 SHORT_PRESET = {"Family animation fan": "Animation", "Crime & classics fan": "Crime classics",
                 "Sci-fi & action fan": "Sci-fi action", "Romantic comedy fan": "Rom-com"}
 
@@ -169,14 +188,22 @@ def taste_panel():
     """Top of the Recommend page: quick-start presets, add-a-movie card, your ratings, and settings pills.
     Edits st.session_state.ratings in place and returns (model, n, genres, year_range)."""
     r = st.session_state.ratings
-    head, quick = st.columns([1.4, 3], vertical_alignment="bottom")
-    head.title("Tonight's picks")
-    with quick:
-        qc = st.columns([1, 1.25, 1.25, 1.25, 1.1], vertical_alignment="center")
-        qc[0].markdown('<div class="cm-muted">Quick start</div>', unsafe_allow_html=True)
-        for col, (name, pr) in zip(qc[1:], PRESETS.items()):
-            if col.button(SHORT_PRESET[name], key=f"preset_{name}", width="stretch",
-                          type="primary" if r == pr else "secondary"):
+    logo = f'<img src="data:image/png;base64,{LOGO_B64}" alt="" class="cm-hero-logo">' if LOGO_B64 else ""
+    st.markdown(f"""<div class="cm-banner">{logo}<div><div class="cm-banner-title">Tonight's <b>picks</b></div>
+<div class="cm-banner-sub">Rate a few movies and we'll find what people with your taste loved.</div></div></div>""",
+                unsafe_allow_html=True)
+    pp, _ = posters_for([m for pr in PRESETS.values() for m in list(pr)[:3]])
+    cols = st.columns(len(PRESETS))
+    for i, (col, (name, pr)) in enumerate(zip(cols, PRESETS.items())):
+        ids = list(pr)[:3]
+        thumbs = "".join(poster_html(MOVIES.at[m, "label"], pp.get(m), i + j, 40, 60).replace("cm-tile-title", "cm-hide") for j, m in enumerate(ids))
+        examples = PRESET_EXAMPLES.get(name, "")
+        active = " cm-taste-on" if r == pr else ""
+        with col.container(key=f"cm_taste_{i}"):
+            st.markdown(f'<div class="cm-taste{active}"><div class="cm-taste-posters">{thumbs}</div>'
+                        f'<div><div class="cm-taste-t">{html.escape(SHORT_PRESET[name])}</div>'
+                        f'<div class="cm-card-meta">{html.escape(examples)}</div></div></div>', unsafe_allow_html=True)
+            if st.button(f"Use the {SHORT_PRESET[name]} taste", key=f"preset_{name}"):
                 r.clear(); r.update(pr); st.rerun()
 
     with st.container(border=True, key="cm_panel"):
